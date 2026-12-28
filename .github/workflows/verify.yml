@@ -1,0 +1,46 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pinned Lean toolchain
+        run: |
+          curl -sSf https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: lake build
+        run: lake build
+
+      - name: Conformance vectors
+        run: |
+          cp vectors/conformance.json "$RUNNER_TEMP/conformance.committed.json"
+          lake exe key-rotation-vectors
+          cmp vectors/conformance.json "$RUNNER_TEMP/conformance.committed.json"
+          git diff --exit-code -- vectors/conformance.json
+
+      - name: Zero sorry
+        run: |
+          if grep -nE '\bsorry\b' --include='*.lean' -r .; then
+            echo "sorry found"
+            exit 1
+          fi
+
+      - name: Axiom audit
+        run: |
+          lake env lean Audit.lean | tee audit.txt
+          if grep -q sorryAx audit.txt; then echo "sorryAx found"; exit 1; fi
+          checked=$(grep -cE "depends on axioms|does not depend on any axioms" audit.txt)
+          declared=$(grep -hoE "^[[:space:]]*(theorem|lemma)[[:space:]]" KeyRotation/*.lean | wc -l)
+          echo "audit lines: $checked, theorem declarations: $declared"
+          test "$checked" = "$declared"

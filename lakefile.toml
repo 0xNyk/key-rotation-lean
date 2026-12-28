@@ -1,0 +1,10 @@
+name = "key-rotation-lean"
+version = "0.1.0"
+defaultTargets = ["KeyRotation", "key-rotation-vectors"]
+
+[[lean_lib]]
+name = "KeyRotation"
+
+[[lean_exe]]
+name = "key-rotation-vectors"
+root = "Main"
